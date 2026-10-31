@@ -88,6 +88,13 @@ void RendererOgl::render(retro_video_refresh_t videoCallback, ScreenLayout &layo
   glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
   glViewport(0, 0, layout.minWidth, layout.minHeight);
 
+  GLboolean blend = glIsEnabled(GL_BLEND);
+  GLboolean cullFace = glIsEnabled(GL_CULL_FACE);
+
+  glDisable(GL_BLEND);
+  glDisable(GL_CULL_FACE);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
   glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
 
@@ -110,6 +117,9 @@ void RendererOgl::render(retro_video_refresh_t videoCallback, ScreenLayout &layo
 
   glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_DYNAMIC_DRAW);
   glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+
+  if (blend) glEnable(GL_BLEND);
+  if (cullFace) glEnable(GL_CULL_FACE);
 
   videoCallback(RETRO_HW_FRAME_BUFFER_VALID, layout.minWidth, layout.minHeight, 0);
 }

@@ -37,6 +37,7 @@ Gpu::Gpu(Core &core, std::function<void()> *contextFunc): core(core), contextFun
 #ifdef __LIBRETRO__
     if (Settings::gpuRenderer == 0) createRenderer();
 } void Gpu::createRenderer() {
+    if (renderType != -1) return syncRender();
 #endif
     // Initialize the renderer
     createRender();
@@ -49,6 +50,10 @@ Gpu::~Gpu() {
 #endif
     // Finish and clean up
     syncRender(true);
+#ifdef __LIBRETRO__
+    gpuRender = nullptr, gpuShader = nullptr;
+    shaderType = -1;
+#endif
 }
 
 void Gpu::createRender() {
