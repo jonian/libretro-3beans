@@ -72,6 +72,8 @@ void RendererOgl::resetContext()
 
 void RendererOgl::destroyContext()
 {
+  if (!program) return;
+
   glDeleteTextures(1, &texture);
   glDeleteBuffers(1, &vbo);
   glDeleteVertexArrays(1, &vao);

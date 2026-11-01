@@ -1,13 +1,7 @@
 #include <cstdarg>
 #include <algorithm>
-#include <cstring>
-#include <regex>
 #include <chrono>
 #include <thread>
-
-#include <fcntl.h>
-#include <fstream>
-#include <sstream>
 
 #include "glad/glad.h"
 #include "libretro.h"
@@ -108,11 +102,8 @@ static void hwRenderReset()
 
 static void hwRenderDestroy()
 {
-  if (videoRenderer)
-  {
-    videoRenderer->destroyContext();
-    core->gpu.destroyRenderer();
-  }
+  if (videoRenderer) videoRenderer->destroyContext();
+  if (core) core->gpu.destroyRenderer();
 }
 
 static bool setHWRender(enum retro_hw_context_type type)
@@ -263,7 +254,6 @@ static void initConfig()
 {
   static const retro_variable values[] = {
     { "3beans_cartAutoBoot", "Cart Auto Boot; enabled|disabled" },
-    { "3beans_fpsLimiter", "FPS Limiter; enabled|disabled" },
     { "3beans_threadedGpu", "Threaded GPU; disabled|enabled" },
     { "3beans_dspBackend", "DSP Backend; Interpreter|HLE" },
     { "3beans_gpuRenderer", "GPU Renderer; Software|OpenGL" },
@@ -286,6 +276,8 @@ static void initConfig()
 
 static void updateConfig()
 {
+  Settings::fpsLimiter = false;
+
   Settings::basePath = savesPath + "3beans";
   Settings::boot11Path = systemPath + "boot11.bin";
   Settings::boot9Path = systemPath + "boot9.bin";
@@ -293,7 +285,6 @@ static void updateConfig()
   Settings::sdPath = systemPath + "3ds_sd_card.img";
 
   Settings::cartAutoBoot = fetchVariableBool("3beans_cartAutoBoot", true);
-  Settings::fpsLimiter = fetchVariableBool("3beans_fpsLimiter", true);
   Settings::threadedGpu = fetchVariableBool("3beans_threadedGpu", false);
   Settings::dspBackend = fetchVariableEnum("3beans_dspBackend", {"Interpreter", "HLE"});
   Settings::systemType = fetchVariableEnum("3beans_systemType", {"Automatic", "New 3DS", "Old 3DS"});
@@ -363,11 +354,11 @@ static void renderVideo()
 
 static void renderAudio()
 {
-  static int16_t buffer[1024 * 2];
+  static int16_t buffer[546 * 2];
 
-  if (uint32_t *samples = core->csnd.getSamples(48000, 1024))
+  if (uint32_t *samples = core->csnd.getSamples(32768, 546))
   {
-    for (int i = 0; i < 1024; i++)
+    for (int i = 0; i < 546; i++)
     {
       buffer[i * 2 + 0] = samples[i] >>  0;
       buffer[i * 2 + 1] = samples[i] >> 16;
@@ -463,7 +454,7 @@ void retro_get_system_av_info(retro_system_av_info* info)
   info->geometry.aspect_ratio = (float)layout.minWidth / (float)layout.minHeight;
 
   info->timing.fps = 60.0f;
-  info->timing.sample_rate = 32.0f * 1024.0f;
+  info->timing.sample_rate = 32768.0f;
 }
 
 void retro_set_environment(retro_environment_t cb)
@@ -549,6 +540,9 @@ void retro_unload_game(void)
 {
   if (core) delete core;
   if (videoRenderer) delete videoRenderer;
+
+  core = nullptr;
+  videoRenderer = nullptr;
 }
 
 void retro_reset(void)
