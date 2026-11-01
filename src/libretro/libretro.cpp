@@ -3,6 +3,7 @@
 #include <cstring>
 #include <regex>
 #include <chrono>
+#include <thread>
 
 #include <fcntl.h>
 #include <fstream>
@@ -678,9 +679,27 @@ void retro_run(void)
   {
     const uintptr_t fbo = hwRender.get_current_framebuffer();
     static_cast<RendererOgl*>(videoRenderer)->setFBO(fbo);
+
+    core->gpu.syncRender();
   }
 
-  core->runFrame();
+  if (Settings::gpuRenderer == 1 && Settings::threadedGpu)
+  {
+    core->gpu.tasksDone.store(false);
+
+    std::thread emuThread([] {
+      core->runFrame();
+      core->gpu.tasksDone.store(true);
+    });
+
+    core->gpu.runTasks();
+    emuThread.join();
+    core->gpu.runTasks();
+  }
+  else
+  {
+    core->runFrame();
+  }
 
   renderVideo();
   renderAudio();

@@ -337,6 +337,14 @@ void Gpu::runThreaded() {
         // Wait for more tasks or finish and release context if stopped
         uint16_t start = taskStart.load();
         if (start == taskEnd.load()) {
+#ifdef __LIBRETRO__
+            // Run OpenGL tasks on the frontend's thread until its frame is done
+            if (renderType == 1) {
+                if (tasksDone.load()) return;
+                std::this_thread::yield();
+                continue;
+            }
+#endif
             if (!running.load()) {
                 if (renderType == 1) (*contextFunc)();
                 return;

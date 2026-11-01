@@ -105,6 +105,12 @@ FORCE_INLINE uint32_t Gpu::flt32e7to32e8(uint32_t value) {
 void Gpu::runCommands() {
     // Start the GPU thread or set context on this thread depending on settings
     if (!running.exchange(true)) {
+#ifdef __LIBRETRO__
+        // Leave OpenGL tasks to the frontend's thread, which owns the context
+        if (Settings::threadedGpu && renderType == 1)
+            thread = new std::thread([] {});
+        else
+#endif
         if (Settings::threadedGpu)
             thread = new std::thread(&Gpu::runThreaded, this);
         else if (renderType == 1)

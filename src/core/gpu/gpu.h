@@ -475,6 +475,9 @@ public:
 #ifdef __LIBRETRO__
     void createRenderer();
     void destroyRenderer();
+
+    std::atomic<bool> tasksDone{false};
+    void runTasks() { runThreaded(); }
 #endif
 
 private:
