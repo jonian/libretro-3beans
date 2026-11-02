@@ -547,7 +547,11 @@ void retro_unload_game(void)
 
 void retro_reset(void)
 {
+  uint8_t *save = core ? core->cartridge.swapSave(nullptr) : nullptr;
   createCore(romPath);
+
+  if (core) delete[] core->cartridge.swapSave(save);
+  else delete[] save;
 }
 
 void retro_run(void)

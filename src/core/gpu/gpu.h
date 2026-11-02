@@ -491,7 +491,11 @@ private:
     std::atomic<uint16_t> taskStart{0};
     std::atomic<uint16_t> taskEnd{0};
     std::atomic<bool> running{false};
+#ifdef __LIBRETRO__
+    std::thread *thread = nullptr;
+#else
     std::thread *thread;
+#endif
 
     uint32_t cmdAddr = -1;
     uint32_t cmdEnd = 0;

@@ -125,6 +125,12 @@ public:
     int fps = 0;
     bool n3dsMode = false;
 
+#ifdef __LIBRETRO__
+    std::atomic<bool> running{false};
+    std::vector<Event> events;
+    uint64_t globalCycles = 0;
+#endif
+
     Aes aes;
     ArmInterp arms[MAX_CPUS];
     Cartridge cartridge;
@@ -148,9 +154,11 @@ public:
     Wifi wifi;
     Y2r y2rs[2];
 
+#ifndef __LIBRETRO__
     std::atomic<bool> running{false};
     std::vector<Event> events;
     uint64_t globalCycles = 0;
+#endif
 
     Core(std::string &cartPath, std::function<void()> *contextFunc = nullptr);
     ~Core();

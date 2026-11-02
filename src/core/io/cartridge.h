@@ -78,6 +78,7 @@ public:
 #ifdef __LIBRETRO__
     uint32_t getSaveSize() { return std::max(saveSize1, saveSize2); }
     uint8_t *getSave() { return saveData; }
+    uint8_t *swapSave(uint8_t *data) { std::swap(saveData, data); return data; }
 #endif
 
 private:
