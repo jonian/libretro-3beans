@@ -239,6 +239,7 @@ public:
 
     Gpu(Core &core, std::function<void()> *contextFunc);
     ~Gpu();
+    void reset();
 
     void syncRender(bool end = false);
     void endFill(int i);
@@ -315,6 +316,7 @@ public:
     uint32_t readLightConfig0() { return gpuLightConfig0; }
     uint32_t readLightConfig1() { return gpuLightConfig1; }
     uint32_t readLightLutIdx() { return gpuLightLutIdx; }
+    uint32_t readLightDisable() { return gpuLightDisable; }
     uint32_t readLightLutData();
     uint32_t readLightLutAbs() { return gpuLightLutAbs; }
     uint32_t readLightLutSel() { return gpuLightLutSel; }
@@ -419,6 +421,7 @@ public:
     void writeLightConfig0(uint32_t mask, uint32_t value);
     void writeLightConfig1(uint32_t mask, uint32_t value);
     void writeLightLutIdx(uint32_t mask, uint32_t value);
+    void writeLightDisable(uint32_t mask, uint32_t value);
     void writeLightLutData(uint32_t mask, uint32_t value);
     void writeLightLutAbs(uint32_t mask, uint32_t value);
     void writeLightLutSel(uint32_t mask, uint32_t value);
@@ -579,6 +582,7 @@ private:
     uint32_t gpuLightConfig0 = 0;
     uint32_t gpuLightConfig1 = 0;
     uint32_t gpuLightLutIdx = 0;
+    uint32_t gpuLightDisable = 0;
     uint32_t gpuLightLutD0[0x100] = {};
     uint32_t gpuLightLutD1[0x100] = {};
     uint32_t gpuLightLutFr[0x100] = {};

@@ -102,7 +102,7 @@ const char *GpuRenderOgl::fragBase = R"(
     uniform vec3 lightVector[8];
     uniform vec3 lightSpot[8];
     uniform vec2 lightAtten[8];
-    uniform int lightTypes[8];
+    uniform bvec2 lightConfigs[8];
     uniform vec3 lightBaseAmb;
     uniform int lutMask;
     uniform int lutAbsFlags[7];
@@ -118,7 +118,9 @@ const char *GpuRenderOgl::fragBase = R"(
     uniform sampler1D lutRr;
     uniform sampler1DArray lutSp;
     uniform sampler1DArray lutDa;
-    uniform sampler2D texUnits[3];
+    uniform sampler2D texUnit0;
+    uniform sampler2D texUnit1;
+    uniform sampler2D texUnit2;
 
     vec4 prevColor = vec4(0.0);
     vec4 prevBuffer = combBufColor;
@@ -127,7 +129,7 @@ const char *GpuRenderOgl::fragBase = R"(
     bool fragDone = false;
 
     float dot3(vec3 c0, vec3 c1) {
-        return 4.0 * c0.r - 0.5 * c1.r - 0.5 + c0.g - 0.5 * c1.g - 0.5 + c0.b - 0.5 * c1.b - 0.5;
+        return 4.0 * ((c0.r - 0.5) * (c1.r - 0.5) + (c0.g - 0.5) * (c1.g - 0.5) + (c0.b - 0.5) * (c1.b - 0.5));
     }
 
     float readLut(sampler1D lut, int i) {
@@ -136,10 +138,9 @@ const char *GpuRenderOgl::fragBase = R"(
     }
 
     void updateFrag() {
-        float n = 2.0f / dot(vtxNormQuat, vtxNormQuat);
-        float x = (vtxNormQuat.x * vtxNormQuat.z - vtxNormQuat.y * vtxNormQuat.w) * n;
-        float y = (vtxNormQuat.y * vtxNormQuat.z + vtxNormQuat.x * vtxNormQuat.w) * n;
-        float z = 1.0f - (vtxNormQuat.x * vtxNormQuat.x - vtxNormQuat.y * vtxNormQuat.y) * n;
+        float x = 2.0f * (vtxNormQuat.x * vtxNormQuat.z + vtxNormQuat.y * vtxNormQuat.w);
+        float y = 2.0f * (vtxNormQuat.y * vtxNormQuat.z - vtxNormQuat.x * vtxNormQuat.w);
+        float z = dot(vtxNormQuat.zw, vtxNormQuat.zw) - dot(vtxNormQuat.xy, vtxNormQuat.xy);
         vec3 normalVec = normalize(vec3(x, y, z));
         vec3 viewVec = normalize(vtxViewVec);
         fragColors[0] = vec4(lightBaseAmb, 0.0);
@@ -147,8 +148,8 @@ const char *GpuRenderOgl::fragBase = R"(
 
         for (int i = 0; lightMap[i] >= 0; i++) {
             int id = lightMap[i];
-            vec3 lightVec = lightVector[id] + (lightTypes[id] == 0 ? vtxViewVec : vec3(0.0));
-            vec3 halfVec = normalize((lightVec + vtxViewVec) / 2);
+            vec3 lightVec = lightVector[id] + (lightConfigs[id][0] ? vec3(0) : vtxViewVec);
+            vec3 halfVec = normalize(lightVec + vtxViewVec);
             vec3 spotVec = normalize(lightSpot[id]);
             lightVec = normalize(lightVec);
 
@@ -177,7 +178,8 @@ const char *GpuRenderOgl::fragBase = R"(
                 sp *= texture(lutDa, vec2(idx, id)).r;
             }
 
-            fragColors[0] += vec4(sp * (lightAmb[id] + lightDiff[id] * fragIdxs[3]), fr);
+            vec3 diff = (lightConfigs[id][1] || fragIdxs[3] > 0.0) ? lightDiff[id] * abs(fragIdxs[3]) : vec3(0);
+            fragColors[0] += vec4(sp * (lightAmb[id] + diff), fr);
             fragColors[1] += vec4(sp * (lightSpec0[id] * d0 + lightSpec1[id] * d1 * r), fr);
         }
         fragColors[0] = min(max(fragColors[0], 0.0), 1.0);
@@ -193,9 +195,9 @@ const char *GpuRenderOgl::fragBodyUber = R"(
             case 0: color = vtxColor; break;
             case 1: if (!fragDone) updateFrag(); color = fragColors[0]; break;
             case 2: if (!fragDone) updateFrag(); color = fragColors[1]; break;
-            case 3: color = texture(texUnits[0], vec2(vtxCoordsS[0], vtxCoordsT[0])); break;
-            case 4: color = texture(texUnits[1], vec2(vtxCoordsS[1], vtxCoordsT[1])); break;
-            case 5: color = texture(texUnits[2], vec2(vtxCoordsS[2], vtxCoordsT[2])); break;
+            case 3: color = texture(texUnit0, vec2(vtxCoordsS[0], vtxCoordsT[0])); break;
+            case 4: color = texture(texUnit1, vec2(vtxCoordsS[1], vtxCoordsT[1])); break;
+            case 5: color = texture(texUnit2, vec2(vtxCoordsS[2], vtxCoordsT[2])); break;
             case 6: color = vec4(1.0); break;
             case 7: color = prevBuffer; break;
             case 8: color = combColors[i / 2]; break;
@@ -241,7 +243,7 @@ const char *GpuRenderOgl::fragBodyUber = R"(
                 case 3: color.a = getSrc(i, 0).a + getSrc(i, 1).a - 0.5; break;
                 case 4: color.a = mix(getSrc(i, 1).a, getSrc(i, 0).a, getSrc(i, 2).a); break;
                 case 5: color.a = getSrc(i, 0).a - getSrc(i, 1).a; break;
-                case 7: color.a = dot3(getSrc(i, 0).aaa, getSrc(i, 1).aaa); break;
+                case 7: color.a = dot3(getSrc(i, 0).rgb, getSrc(i, 1).rgb); break;
                 case 8: color.a = (getSrc(i, 0).a * getSrc(i, 1).a) + getSrc(i, 2).a; break;
                 case 9: color.a = (getSrc(i, 0).a + getSrc(i, 1).a) * getSrc(i, 2).a; break;
                 default: color.a = 1.0; break;
@@ -298,8 +300,6 @@ GpuRenderOgl::GpuRenderOgl(Core &core): core(core) {
 
     // Set some state that only has to be done once
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-    glClearDepth(1.0f);
-    glClearStencil(0);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glFrontFace(GL_CW);
@@ -430,7 +430,7 @@ void GpuRenderOgl::setShader(GLint shader, bool frag) {
     lightVectorLoc = glGetUniformLocation(program, "lightVector");
     lightSpotLoc = glGetUniformLocation(program, "lightSpot");
     lightAttenLoc = glGetUniformLocation(program, "lightAtten");
-    lightTypesLoc = glGetUniformLocation(program, "lightTypes");
+    lightConfigsLoc = glGetUniformLocation(program, "lightConfigs");
     lightBaseAmbLoc = glGetUniformLocation(program, "lightBaseAmb");
     lutMaskLoc = glGetUniformLocation(program, "lutMask");
     lutAbsFlagsLoc = glGetUniformLocation(program, "lutAbsFlags");
@@ -455,7 +455,7 @@ void GpuRenderOgl::setShader(GLint shader, bool frag) {
     glUniform3fv(lightVectorLoc, 8, lightVector[0]);
     glUniform3fv(lightSpotLoc, 8, lightSpot[0]);
     glUniform2fv(lightAttenLoc, 8, lightAtten[0]);
-    glUniform1iv(lightTypesLoc, 8, lightTypes);
+    glUniform2iv(lightConfigsLoc, 8, lightConfigs[0]);
     glUniform3fv(lightBaseAmbLoc, 1, lightBaseAmb);
     glUniform1i(lutMaskLoc, lutMask);
     glUniform1iv(lutAbsFlagsLoc, 7, lutAbsFlags);
@@ -472,8 +472,9 @@ void GpuRenderOgl::setShader(GLint shader, bool frag) {
     glUniform1i(glGetUniformLocation(program, "lutRr"), TEX_LUTRR);
     glUniform1i(glGetUniformLocation(program, "lutSp"), TEX_LUTSP);
     glUniform1i(glGetUniformLocation(program, "lutDa"), TEX_LUTDA);
-    GLint loc = glGetUniformLocation(program, "texUnits");
-    for (int i = 0; i < 3; i++) glUniform1i(loc + i, TEX_UNIT0 + i);
+    glUniform1i(glGetUniformLocation(program, "texUnit0"), TEX_UNIT0);
+    glUniform1i(glGetUniformLocation(program, "texUnit1"), TEX_UNIT1);
+    glUniform1i(glGetUniformLocation(program, "texUnit2"), TEX_UNIT2);
 
 #ifdef __LIBRETRO__
     currentProgram = program;
@@ -687,8 +688,15 @@ void GpuRenderOgl::updateBuffers() {
         readDirty &= ~BIT(0);
     }
 
-    // Resize and clear the depth/stencil buffer if dirty, restoring state after
+    // Handle depth/stencil buffer updates if dirty
     if (readDirty & BIT(1)) {
+        // Use the first value in the buffers to clear everything
+        // TODO: load/store entire depth buffers?
+        glClearDepth(depbufFmt == DEP_16 ? float(core.memory.read<uint16_t>(ARM11, depbufAddr)) / 0xFFFF :
+            float(core.memory.read<uint32_t>(ARM11, depbufAddr) & 0xFFFFFF) / 0xFFFFFF);
+        glClearStencil(depbufFmt == DEP_24S8 ? core.memory.read<uint8_t>(ARM11, depbufAddr + 0x3) : 0);
+
+        // Resize and clear the buffers, restoring state after
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, bufWidth, bufHeight);
         glDepthMask(GL_TRUE);
         glStencilMask(0xFF);
@@ -764,6 +772,7 @@ void GpuRenderOgl::updateTextures() {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_ZERO);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
+            break;
         case TEX_LA8: case TEX_LA4:
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_GREEN);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_GREEN);
@@ -956,9 +965,9 @@ std::string GpuRenderOgl::getSrc(int i, int j) {
         case COMB_PRIM: color = "vtxColor"; break;
         case COMB_FRAG0: useLights = true; color = "fragColors[0]"; break;
         case COMB_FRAG1: useLights = true; color = "fragColors[1]"; break;
-        case COMB_TEX0: color = "texture(texUnits[0], vec2(vtxCoordsS[0], vtxCoordsT[0]))"; break;
-        case COMB_TEX1: color = "texture(texUnits[1], vec2(vtxCoordsS[1], vtxCoordsT[1]))"; break;
-        case COMB_TEX2: color = "texture(texUnits[2], vec2(vtxCoordsS[2], vtxCoordsT[2]))"; break;
+        case COMB_TEX0: color = "texture(texUnit0, vec2(vtxCoordsS[0], vtxCoordsT[0]))"; break;
+        case COMB_TEX1: color = "texture(texUnit1, vec2(vtxCoordsS[1], vtxCoordsT[1]))"; break;
+        case COMB_TEX2: color = "texture(texUnit2, vec2(vtxCoordsS[2], vtxCoordsT[2]))"; break;
         case COMB_TEX3: color = "vec4(1.0)"; break; // Stub
         case COMB_PRVBUF: color = "prevBuffer"; break;
         case COMB_CONST: color = "combColors[" + std::to_string(i / 2) + "]"; break;
@@ -1354,10 +1363,11 @@ void GpuRenderOgl::setLightAtten(int i, float bias, float scale) {
     glUniform2fv(lightAttenLoc + i, 1, lightAtten[i]);
 }
 
-void GpuRenderOgl::setLightType(int i, bool direction) {
-    // Update one of the light type values
+void GpuRenderOgl::setLightConfig(int i, bool direction, bool twoSided) {
+    // Update one set of light configuration values
     flushVertices();
-    glUniform1i(lightTypesLoc + i, lightTypes[i] = direction);
+    lightConfigs[i][0] = direction, lightConfigs[i][1] = twoSided;
+    glUniform2iv(lightConfigsLoc + i, 1, lightConfigs[i]);
 }
 
 void GpuRenderOgl::setLightBaseAmb(float r, float g, float b) {
@@ -1493,6 +1503,13 @@ void GpuRenderOgl::setDepbufAddr(uint32_t address) {
     // Set a new depth buffer address and mark it as dirty
     flushBuffers();
     depbufAddr = address;
+    readDirty |= BIT(1);
+}
+
+void GpuRenderOgl::setDepbufFmt(DepbufFmt format) {
+    // Set a new depth buffer format and mark it as dirty
+    flushBuffers();
+    depbufFmt = format;
     readDirty |= BIT(1);
 }
 

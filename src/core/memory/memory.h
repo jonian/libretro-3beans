@@ -60,8 +60,9 @@ public:
 
     Memory(Core &core): core(core) {}
     ~Memory();
-
     bool init();
+    void reset();
+
     void loadOtp(FILE *file);
     void updateMap(bool arm9, uint32_t start, uint32_t end);
 
@@ -85,6 +86,7 @@ private:
     uint8_t fcram[0x8000000] = {}; // 128MB FCRAM
     uint8_t boot11[0x10000] = {}; // 64KB ARM11 boot ROM
     uint8_t boot9[0x10000] = {}; // 64KB ARM9 boot ROM
+    uint8_t empty[0x10000] = {}; // 64KB protected boot ROM
     uint8_t *fcramExt = nullptr; // 128MB extended FCRAM
     uint8_t *vramExt = nullptr; // 4MB extended VRAM
 
@@ -114,7 +116,7 @@ private:
     uint32_t readCfg9Bootenv() { return cfg9Bootenv; }
     uint8_t readCfg9Unitinfo();
     uint32_t readPrngSource(int i);
-    uint32_t readOtpEncrypted(int i) { return otpEncrypted[i]; }
+    uint32_t readOtpEncrypted(int i);
 
     void writeCfg11Wram32kCode(int i, uint8_t value);
     void writeCfg11Wram32kData(int i, uint8_t value);
